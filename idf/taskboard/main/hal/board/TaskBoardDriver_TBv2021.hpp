@@ -34,9 +34,8 @@ struct TaskBoardDriver_v1 :
      * @param hardware_low_level_controller Reference to hardware interface
      */
     TaskBoardDriver_v1(
-            m5::M5Unified& m5_unified)
-        : pb_hub_controller_(new PbHubController()),
-          hardware_low_level_controller_(*pb_hub_controller_, m5_unified)
+            HardwareLowLevelController& hardware_low_level_controller)
+        : hardware_low_level_controller_(hardware_low_level_controller)
     {
         // Fill unique id
         uint8_t mac[6];
@@ -47,14 +46,6 @@ struct TaskBoardDriver_v1 :
         char ssid_with_mac[32];
         snprintf(ssid_with_mac, sizeof(ssid_with_mac), "Robothon Task Board %01X%02X", (mac[4] & 0x0F), mac[5]);
         unique_ssid_ = ssid_with_mac;
-
-        // Wait for PbHubController to initialize
-        // This can take variable time after boot
-        while (!hardware_low_level_controller_.pb_hub_controller.check_status())
-        {
-            ESP_LOGI("app_main", "Waiting for PbHubController to start");
-            vTaskDelay(pdMS_TO_TICKS(10));
-        }
 
         // Initialize sensors
         Sensor* blue_button = new Sensor("BLUE_BUTTON", [&]()
@@ -99,7 +90,7 @@ struct TaskBoardDriver_v1 :
                             hardware_low_level_controller_.pb_hub_controller.read_digital_IO0(PbHubController::Channel::
                                     CHANNEL_2);
 
-                            return SensorMeasurement(!value); // value is inverted
+                            return SensorMeasurement(!value); // Value is inverted
                         });
 
         Sensor* key_switched_left = new Sensor("KEY_SWITCHED_LEFT", [&]()
@@ -108,25 +99,25 @@ struct TaskBoardDriver_v1 :
                             hardware_low_level_controller_.pb_hub_controller.read_digital_IO1(PbHubController::Channel::
                                     CHANNEL_2);
 
-                            return SensorMeasurement(!value); // value is inverted
+                            return SensorMeasurement(!value); // Value is inverted
                         });
 
         Sensor* usb_inserted_near = new Sensor("USB_INSERTED_NEAR", [&]()
                         {
                             bool value =
-                            hardware_low_level_controller_.pb_hub_controller.read_digital_IO0(PbHubController::Channel::
+                            hardware_low_level_controller_.pb_hub_controller.read_digital_IO1(PbHubController::Channel::
                                     CHANNEL_3);
 
-                            return SensorMeasurement(!value); // value is inverted
+                            return SensorMeasurement(!value); // Value is inverted
                         });
 
         Sensor* usb_inserted_far = new Sensor("USB_INSERTED_FAR", [&]()
                         {
                             bool value =
-                            hardware_low_level_controller_.pb_hub_controller.read_digital_IO1(PbHubController::Channel::
+                            hardware_low_level_controller_.pb_hub_controller.read_digital_IO0(PbHubController::Channel::
                                     CHANNEL_3);
 
-                            return SensorMeasurement(!value); // value is inverted
+                            return SensorMeasurement(!value); // Value is inverted
                         });
 
         Sensor* on_board_button_a = new Sensor("ON_BOARD_BUTTON_A", [&]()
@@ -190,36 +181,67 @@ struct TaskBoardDriver_v1 :
                         });
 
         // Initialize aggregated sensors
-       
-        Sensor* blue_button_counter = new CounterSensor("BLUE_BUTTON_COUNTER", [=]()
-                        {
-                            return blue_button->read();
-                        });
+        // Sensor* door_status = new Sensor("DOOR_OPEN", [=]()
+        //                 {
+        //                     bool is_open = true;
+
+        //                     if (door_angle->read().get_type() == SensorMeasurement::Type::ANALOG)
+        //                     {
+        //                         if (door_angle->read().get_analog() > 0.7)
+        //                         {
+        //                             is_open = false;
+        //                         }
+        //                     }
+
+        //                     return SensorMeasurement(is_open);
+        //                 });
+
+        // Sensor* free_cable = new Sensor("FREE_CABLE", [=]()
+        //                 {
+        //                     const bool is_cable_free =
+        //                     !light_right->read().get_boolean() &&
+        //                     !light_left->read().get_boolean();
+
+        //                     return SensorMeasurement(is_cable_free);
+        //                 });
+
+        // Sensor* attached_cable = new Sensor("ATTACHED_CABLE", [=]()
+        //                 {
+        //                     const bool is_cable_attached =
+        //                     light_right->read().get_boolean() &&
+        //                     light_left->read().get_boolean();
+
+        //                     return SensorMeasurement(is_cable_attached);
+        //                 });
+
+        // Sensor* probe_goal = new Sensor("PROBE_GOAL", [=]()
+        //                 {
+        //                     auto analog_measure = probe_goal_analog->read();
+
+        //                     const bool is_touching_goal = analog_measure.get_analog() < 0.1;
+
+        //                     return SensorMeasurement(is_touching_goal);
+        //                 });
+
+        // Sensor* fader_trigger_blue_button = new TriggeredSensor("FADER_BLUE_BUTTON", *blue_button, [=]()
+        //                 {
+        //                     return fader->read();
+        //                 });
 
         Sensor* red_button_counter = new CounterSensor("RED_BUTTON_COUNTER", [=]()
                         {
                             return red_button->read();
                         });
-
-        Sensor* key_switched_left_counter = new CounterSensor("KEY_SWITCHED_LEFT", [=]()
+        
+        Sensor* blue_button_counter = new CounterSensor("BLUE_BUTTON_COUNTER", [=]()
                         {
-                            return key_switched_left->read();
+                            return blue_button->read();
                         });
-
-        Sensor* key_switched_right_counter = new CounterSensor("KEY_SWITCHED_RIGHT", [=]()
+        
+        Sensor* trial_start_btn_counter = new CounterSensor("TRIAL_START_BTN_COUNTER", [=]()
                         {
-                            return key_switched_right->read();
+                            return on_board_button_b->read();
                         });
-
-        Sensor* usb_inserted_near_counter = new CounterSensor("USB_INSERTED_NEAR", [=]()
-                        {
-                            return usb_inserted_near->read();
-                        });
-
-        Sensor* usb_inserted_far_counter = new CounterSensor("USB_INSERTED_FAR", [=]()
-                        {
-                            return usb_inserted_far->read();
-                        });                        
 
         Sensor* batt_blue_button_counter = new CounterSensor("BATT_BLUE_BUTTON_COUNTER", [=]()
                         {
@@ -231,8 +253,9 @@ struct TaskBoardDriver_v1 :
                             return batt_red_button->read();
                         });
 
-        Sensor* trial_start_btn_counter = new CounterSensor("TRIAL_START_BTN_COUNTER", [=]()
+        Sensor* trial_time = new TriggeredSensor("LAST_TRIAL_TIME", *red_button, [=]()
                         {
+                            // TODO get the trial time from sequential task "default tasks"
                             return on_board_button_b->read();
                         });
 
@@ -253,16 +276,12 @@ struct TaskBoardDriver_v1 :
         sensors_.push_back(magnetometer);
         sensors_.push_back(gyroscope);
         sensors_.push_back(temperature);
-
-        sensors_.push_back(blue_button_counter);
         sensors_.push_back(red_button_counter);
-        sensors_.push_back(key_switched_left_counter);
-        sensors_.push_back(key_switched_right_counter);
-        sensors_.push_back(usb_inserted_near_counter);
-        sensors_.push_back(usb_inserted_far_counter);
+        sensors_.push_back(blue_button_counter);
         sensors_.push_back(batt_blue_button_counter);
         sensors_.push_back(batt_red_button_counter);
         sensors_.push_back(trial_start_btn_counter);
+        sensors_.push_back(trial_time);
 
         // Initial update
         update();
@@ -272,25 +291,32 @@ struct TaskBoardDriver_v1 :
         {
             new TaskStepEqual(*get_sensor_by_name("KEY_SWITCHED_LEFT"), SensorMeasurement(false)),
             new TaskStepEqual(*get_sensor_by_name("KEY_SWITCHED_RIGHT"), SensorMeasurement(false)),
-            new TaskStepEqual(*get_sensor_by_name("USB_INSERTED_NEAR"), SensorMeasurement(true)),
             new TaskStepEqual(*get_sensor_by_name("USB_INSERTED_FAR"), SensorMeasurement(false)),
+            new TaskStepEqual(*get_sensor_by_name("USB_INSERTED_NEAR"), SensorMeasurement(true)),
         };
 
         default_precondition_task_ = new SimultaneousConditionTask(*precondition_steps, "Precondition Task");
 
-       
+        // TaskStep* timed_fader_operation =
+        //         new TaskStepEqual(*get_sensor_by_name("FADER"), SensorMeasurement(0.5f), 0.05f);
+        // // timed_fader_operation->set_clue_timeout(*get_sensor_by_name("BLUE_BUTTON"), 3000);
+
+        // TaskStep* random_fader_step =
+        //         new TaskStepEqualToRandom(*get_sensor_by_name("FADER"), 0.05f);
+        // // random_fader_step->set_clue_timeout(*get_sensor_by_name("BLUE_BUTTON"), 3000);
+
         std::vector<const TaskStepBase*>* main_steps = new std::vector<const TaskStepBase*>
         {
             new TaskStepEqual(*get_sensor_by_name("BLUE_BUTTON"), SensorMeasurement(true)),
             new TaskStepEqual(*get_sensor_by_name("USB_INSERTED_NEAR"), SensorMeasurement(false)),
             new TaskStepEqual(*get_sensor_by_name("USB_INSERTED_FAR"), SensorMeasurement(true)),
-            new TaskStepEqual(*get_sensor_by_name("KEY_SWITCHED_RIGHT"), SensorMeasurement(true)),
+            new TaskStepEqual(*get_sensor_by_name("KEY_SWITCHED_LEFT"), SensorMeasurement(true)),
             new TaskStepEqual(*get_sensor_by_name("BATT_RED_BUTTON"), SensorMeasurement(true)),
             new TaskStepEqual(*get_sensor_by_name("BATT_BLUE_BUTTON"), SensorMeasurement(true)),
             new TaskStepEqual(*get_sensor_by_name("RED_BUTTON"), SensorMeasurement(true)),
         };
 
-        default_task_ = new SequentialTask(*main_steps, "RGC2021 Protocol");
+        default_task_ = new SequentialTask(*main_steps, "Default Task");
     }
 
     /**
@@ -380,16 +406,15 @@ struct TaskBoardDriver_v1 :
         return unique_ssid_;
     }
 
-    /// Virtual method implementation
-    HardwareLowLevelController& get_hardware_low_level_controller() override
-    {
-        return hardware_low_level_controller_;
-    }
+    // /// Virtual method implementation
+    // const std::string& get_task_time() const override
+    // {
+    //     return unique_ssid_;
+    // }
 
 private:
 
-    PbHubController* pb_hub_controller_;    ///< Pointer to the PbHubController instance
-    HardwareLowLevelController hardware_low_level_controller_;    ///< Reference to hardware interface
+    HardwareLowLevelController& hardware_low_level_controller_;    ///< Reference to hardware interface
     std::vector<Sensor*> sensors_;                                 ///< List of all board sensors
     std::string unique_id_ = "TaskBoard_v1";                       ///< Board identifier
     std::string unique_ssid_ = "Robothon Task Board";              ///< Board identifier
