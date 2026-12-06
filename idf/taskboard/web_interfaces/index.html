@@ -346,6 +346,26 @@
             font-family: monospace;
         }
 
+        .subtask-cell {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .subtask-chip {
+            font-family: monospace;
+            font-size: 0.85em;
+            background: #eef5fd;
+            border-radius: 4px;
+            padding: 2px 6px;
+            white-space: nowrap;
+        }
+
+        .subtask-chip.incomplete {
+            background: #f3f3f3;
+            color: #999;
+        }
+
         .is-human {
             display: inline-block;
             padding: 2px 6px;
@@ -525,6 +545,7 @@
                             <th></th>
                             <th>Task</th>
                             <th>Time</th>
+                            <th>Subtasks</th>
                             <th>Score</th>
                             <th>UUID</th>
                         </tr>
@@ -1395,8 +1416,9 @@
                 const leaderboardData = lines
                     .filter(line => line.trim()) // Remove empty lines
                     .map(line => {
-                        // Match values using regex to handle the JSON array correctly
-                        const regex = /([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),(\[.*\])/;
+                        // Five scalar fields followed by one or more JSON arrays:
+                        // [step_times], [subtask_times], [subtask_names] (older rows only have [step_times])
+                        const regex = /^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),(\[.*\])\s*$/;
                         const match = line.match(regex);
 
                         if (!match) {
@@ -1404,7 +1426,18 @@
                             return null;
                         }
 
-                        const [, taskName, timestamp, score, isHuman, uniqueId, steps_times] = match;
+                        const [, taskName, timestamp, score, isHuman, uniqueId, arraysText] = match;
+
+                        let arrays;
+                        try {
+                            arrays = JSON.parse('[' + arraysText + ']');
+                        } catch (e) {
+                            console.warn('Line arrays could not be parsed:', line);
+                            return null;
+                        }
+
+                        const subtaskTimes = arrays[1] || [];
+                        const subtaskNames = arrays[2] || [];
 
                         return {
                             taskName,
@@ -1412,7 +1445,11 @@
                             score: parseFloat(score),
                             isHuman: parseInt(isHuman, 10) === 1,
                             uniqueId,
-                            steps_times: JSON.parse(steps_times)
+                            steps_times: arrays[0] || [],
+                            subtasks: subtaskTimes.map((time, i) => ({
+                                name: subtaskNames[i] || ('Subtask ' + (i + 1)),
+                                time
+                            }))
                         };
                     })
                     .filter(entry => entry !== null) // Remove any invalid lines
@@ -1429,6 +1466,11 @@
                         <td>${entry.isHuman ? '👤' : '🤖'}</td>
                         <td>${entry.taskName}</td>
                         <td class="time-cell">${(entry.timestamp / 1000000).toFixed(3)} s</td>
+                        <td><div class="subtask-cell">${entry.subtasks.length === 0 ? '-' : entry.subtasks.map(s =>
+                            s.time >= 0
+                                ? `<span class="subtask-chip" title="${s.name}">${s.name}: ${(s.time / 1000000).toFixed(2)} s</span>`
+                                : `<span class="subtask-chip incomplete" title="${s.name}">${s.name}: -</span>`
+                        ).join('')}</div></td>
                         <td>${entry.score.toFixed(1)} %</td>
                         <td class="uuid-cell">
                             ${entry.uniqueId.substring(0, 8)}...

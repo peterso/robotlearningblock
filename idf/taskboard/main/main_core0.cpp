@@ -326,7 +326,7 @@ extern "C" void app_main(
     // ------------------------
     // Kaa IoT initialization
     // ------------------------
-    KaaHandler kaa_handler(task_board_driver);
+    KaaHandler kaa_handler(task_board_driver, task_executor);
 
     TaskHandle_t kaa_task_handle;
     constexpr uint8_t KAA_THREAD_CORE_AFFINITY = 0;

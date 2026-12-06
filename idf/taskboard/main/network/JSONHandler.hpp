@@ -8,6 +8,7 @@
 #include <sensor/SensorMeasurement.hpp>
 #include <microros/MicroROSController.hpp>
 #include <task/Task.hpp>
+#include <task/TrialRecord.hpp>
 
 #include <cJSON.h>
 
@@ -15,6 +16,9 @@
 #include <freertos/task.h>
 
 #include <esp_log.h>
+
+#include <cctype>
+#include <string>
 
 /**
  * @struct JSONHandler
@@ -206,6 +210,117 @@ struct JSONHandler
                 }
             }
         }
+    }
+
+    /**
+     * @brief Adds trial attempt data to the JSON object in Kaa format (flat keys)
+     *
+     * @param board_id Unique task board identifier
+     * @param trial_count Number of trial attempts started on this board
+     * @param trial Trial to report, or nullptr if no trial has been run since boot
+     * @param active true if the trial is currently running
+     */
+    void add_trial_attempt_kaaiot(
+            const std::string& board_id,
+            uint32_t trial_count,
+            const TrialRecord* trial,
+            bool active)
+    {
+        cJSON_AddStringToObject(root_, "board_id", board_id.c_str());
+        cJSON_AddNumberToObject(root_, "trial_count", trial_count);
+        cJSON_AddBoolToObject(root_, "trial_active", active);
+
+        if (nullptr == trial)
+        {
+            return;
+        }
+
+        cJSON_AddNumberToObject(root_, "trial_attempt", trial->attempt_number);
+        cJSON_AddStringToObject(root_, "trial_id", trial->trial_id.c_str());
+        cJSON_AddStringToObject(root_, "trial_task", trial->task_name.c_str());
+        cJSON_AddBoolToObject(root_, "trial_completed", trial->completed);
+        cJSON_AddBoolToObject(root_, "trial_is_human", trial->is_human);
+        cJSON_AddNumberToObject(root_, "trial_total_time", trial->total_time / 1e6);
+
+        // Subtask execution times in seconds (-1 if the subtask was not completed)
+        cJSON* times = cJSON_CreateArray();
+        cJSON* names = cJSON_CreateArray();
+
+        for (size_t i = 0; i < trial->subtask_times.size(); i++)
+        {
+            const int64_t time = trial->subtask_times[i];
+            cJSON_AddItemToArray(times, cJSON_CreateNumber(time < 0 ? -1.0 : time / 1e6));
+            cJSON_AddItemToArray(names, cJSON_CreateString(trial->subtask_names[i].c_str()));
+        }
+
+        cJSON_AddItemToObject(root_, "trial_subtask_times", times);
+        cJSON_AddItemToObject(root_, "trial_subtask_names", names);
+    }
+
+    /**
+     * @brief Adds one top-level numeric field per subtask for Kaa time-series charts
+     *
+     * @details Kaa auto-extracts top-level numeric fields as time series; arrays and nested objects are not
+     *          extracted. Keys are "subtask_<name>_time" (lowercase, non-alphanumerics replaced by '_'), in seconds.
+     *          Subtasks that were not completed are omitted so they do not plot as bogus values.
+     *          Also adds "subtask_total_time" (total counted time) and "subtask_attempt" (attempt number).
+     *
+     * @param trial Finished or cancelled trial
+     */
+    void add_trial_subtask_series_kaaiot(
+            const TrialRecord& trial)
+    {
+        for (size_t i = 0; i < trial.subtask_times.size(); i++)
+        {
+            if (trial.subtask_times[i] < 0)
+            {
+                continue;
+            }
+
+            const std::string key = "subtask_" + kaa_series_name(trial.subtask_names[i], i) + "_time";
+            cJSON_AddNumberToObject(root_, key.c_str(), trial.subtask_times[i] / 1e6);
+        }
+
+        if (trial.completed)
+        {
+            cJSON_AddNumberToObject(root_, "subtask_total_time", trial.total_time / 1e6);
+        }
+
+        cJSON_AddNumberToObject(root_, "subtask_attempt", trial.attempt_number);
+    }
+
+    /**
+     * @brief Converts a display name into a Kaa-friendly time series name
+     *
+     * @param name Display name (e.g. "Speed Test")
+     * @param index Fallback index if the name has no usable characters
+     *
+     * @return Lowercase name with non-alphanumerics replaced by '_' (e.g. "speed_test")
+     */
+    static std::string kaa_series_name(
+            const std::string& name,
+            size_t index)
+    {
+        std::string out;
+
+        for (const char c : name)
+        {
+            if (std::isalnum(static_cast<unsigned char>(c)))
+            {
+                out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
+            else if (!out.empty() && out.back() != '_')
+            {
+                out += '_';
+            }
+        }
+
+        while (!out.empty() && out.back() == '_')
+        {
+            out.pop_back();
+        }
+
+        return out.empty() ? std::to_string(index + 1) : out;
     }
 
     /**

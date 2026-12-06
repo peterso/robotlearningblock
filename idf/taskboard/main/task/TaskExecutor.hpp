@@ -6,6 +6,7 @@
 
 #include <hal/ScreenController.hpp>
 #include <hal/NonVolatileStorage.hpp>
+#include <task/TrialRecord.hpp>
 #include <util/Timing.hpp>
 
 #include <freertos/FreeRTOS.h>
@@ -89,6 +90,7 @@ struct TaskExecutor
 
                 // Start task
                 current_task_->restart();
+                begin_trial_attempt();
             }
         }
 
@@ -120,6 +122,10 @@ struct TaskExecutor
             {
                 // Store register
                 non_volatile_storage_.add_new_register(*current_task_, current_task_->is_human_task());
+
+                // Keep a snapshot of the finished trial for telemetry
+                last_trial_ = TrialRecord::from_task(*current_task_);
+                has_last_trial_ = true;
 
                 // Call finish task callbacks
                 for (auto& callback : task_callbacks_)
@@ -193,6 +199,13 @@ struct TaskExecutor
 
         ESP_LOGI(TAG, "Cancelling task");
 
+        // Keep a snapshot of the aborted trial if it had already started (precondition met)
+        if (current_task_ != nullptr && precondition_ == nullptr)
+        {
+            last_trial_ = TrialRecord::from_task(*current_task_);
+            has_last_trial_ = true;
+        }
+
         current_task_ = nullptr;
         precondition_ = nullptr;
         force_screen_update_ = true;
@@ -236,6 +249,40 @@ struct TaskExecutor
 
         // Unlock mutex
         xSemaphoreGive(mutex_);
+    }
+
+    /**
+     * @brief Gets a snapshot of the last finished or cancelled trial attempt
+     *
+     * @param record Output record
+     *
+     * @return true if a trial has finished or been cancelled since boot
+     */
+    bool get_last_trial(
+            TrialRecord& record) const
+    {
+        xSemaphoreTake(mutex_, portMAX_DELAY);
+
+        const bool ret = has_last_trial_;
+
+        if (ret)
+        {
+            record = last_trial_;
+        }
+
+        xSemaphoreGive(mutex_);
+
+        return ret;
+    }
+
+    /**
+     * @brief Gets the number of trial attempts started on this board
+     *
+     * @return Per-board trial attempt counter
+     */
+    uint32_t trial_attempt_count() const
+    {
+        return non_volatile_storage_.trial_attempt_count();
     }
 
     void execute_operation_on_task(
@@ -290,12 +337,33 @@ private:
                     }
                 }
 
+                // Without a pending precondition the trial starts right away
+                if (precondition_ == nullptr)
+                {
+                    begin_trial_attempt();
+                }
+
                 force_screen_update_ = true;
                 ret = true;
             }
         }
 
         return ret;
+    }
+
+    /**
+     * @brief Assigns the next per-board trial attempt number to the current task
+     *
+     * @details Called when the trial actually starts, i.e. once its precondition is met
+     */
+    void begin_trial_attempt()
+    {
+        current_task_->set_attempt_number(non_volatile_storage_.next_trial_attempt());
+
+        ESP_LOGI(TAG, "Trial attempt #%lu started: %s (%s)",
+                (unsigned long)current_task_->attempt_number(),
+                current_task_->name().c_str(),
+                current_task_->unique_id().c_str());
     }
 
     void blinkLED() {
@@ -314,6 +382,8 @@ private:
     Task* current_task_ = nullptr;                              ///< Pointer to the current task
     Task* precondition_ = nullptr;                              ///< Pointer to the current precondition task
     bool force_screen_update_ = false;                          ///< Flag to force screen update
+    TrialRecord last_trial_;                                    ///< Snapshot of the last finished or cancelled trial
+    bool has_last_trial_ = false;                               ///< True if last_trial_ holds a trial
     int64_t last_analog_update_ = 0;                            ///< Last analog update time
 
     SemaphoreHandle_t mutex_;                                   ///< Mutex for thread safety

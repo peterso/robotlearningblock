@@ -237,6 +237,74 @@ struct Task
         return unique_id_str_;
     }
 
+    /**
+     * @brief Gets the per-board trial attempt number assigned when the task started
+     *
+     * @return Attempt number, 0 if the task has not been started as a trial yet
+     */
+    uint32_t attempt_number() const
+    {
+        return attempt_number_;
+    }
+
+    /**
+     * @brief Sets the per-board trial attempt number
+     *
+     * @param attempt_number Attempt number
+     */
+    void set_attempt_number(
+            uint32_t attempt_number)
+    {
+        attempt_number_ = attempt_number;
+    }
+
+    /**
+     * @struct Subtask
+     *
+     * @brief Named group of consecutive steps scored as one unit (e.g. "Speed Test")
+     */
+    struct Subtask
+    {
+        std::string name;       ///< Subtask display name
+        size_t first_step;      ///< Index of the first step in the subtask (inclusive)
+        size_t last_step;       ///< Index of the last step in the subtask (inclusive)
+    };
+
+    /**
+     * @brief Defines how the task steps are grouped into subtasks
+     *
+     * @param subtasks Ordered, non-overlapping list of subtasks
+     */
+    void set_subtasks(
+            const std::vector<Subtask>& subtasks)
+    {
+        subtasks_ = subtasks;
+    }
+
+    /**
+     * @brief Gets the subtask definitions of this task
+     *
+     * @return Subtask list (empty if the task has no subtasks)
+     */
+    const std::vector<Subtask>& subtasks() const
+    {
+        return subtasks_;
+    }
+
+    /**
+     * @brief Gets the execution time of a subtask
+     *
+     * @param subtask Index of the subtask
+     *
+     * @return Execution time in microseconds, or -1 if not available or not completed
+     */
+    virtual int64_t subtask_time(
+            size_t subtask) const
+    {
+        (void)subtask;
+        return -1;
+    }
+
 protected:
 
     /**
@@ -262,4 +330,6 @@ private:
     std::string task_name_;                         ///< Task identifier
     bool first_task_init_timer_;                    ///< If true, timing starts after first step
     bool is_human_task_ = false;                    ///< Task operation mode
+    std::vector<Subtask> subtasks_;                 ///< Optional grouping of steps into subtasks
+    uint32_t attempt_number_ = 0;                   ///< Per-board trial attempt counter value
 };

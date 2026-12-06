@@ -347,34 +347,51 @@ struct TaskBoardDriver_v1 :
 
         default_precondition_task_ = new SimultaneousConditionTask(*precondition_steps, "Precondition Task");
 
-        std::vector<const TaskStepBase*>* main_steps = new std::vector<const TaskStepBase*>
-        {
-            // TASK 1 Find Task Board
+        // Main protocol, built subtask by subtask so each trial can be scored as an array of subtask times
+        std::vector<const TaskStepBase*>* main_steps = new std::vector<const TaskStepBase*>();
+        std::vector<Task::Subtask> subtasks;
+
+        auto add_subtask = [&](const std::string& name, std::initializer_list<const TaskStepBase*> steps)
+                {
+                    const size_t first_step = main_steps->size();
+                    main_steps->insert(main_steps->end(), steps.begin(), steps.end());
+                    subtasks.push_back({name, first_step, main_steps->size() - 1});
+                };
+
+        add_subtask("Find Board", {
             new TaskStepActuator(*blue_button_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("BLUE_BUTTON_LEFT"), SensorMeasurement(true)),
-            // TASK 2 Speed Test
+        });
+
+        add_subtask("Speed Test", {
             new TaskStepActuator(*blue_button_led, Actuator::State::OFF),
             new TaskStepEqual(*get_sensor_by_name("BLUE_BUTTON_LEFT"), SensorMeasurement(false)),
             new TaskStepActuator(*red_button_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("RED_BUTTON_RIGHT"), SensorMeasurement(true)),
             new TaskStepActuator(*red_button_led, Actuator::State::OFF),
-            // TASK 2.5 Light Test
+        });
+
+        add_subtask("Light Test", {
             new TaskStepWaitRandom("LIGHT_TEST_RAND_WAIT", 2000L, 5000L),
             // new TaskStepEqualDuringRandom(*get_sensor_by_name("RED_BUTTON_RIGHT"), SensorMeasurement(false), 0.0, 1000L, 4000L),
             new TaskStepActuator(*red_button_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("RED_BUTTON_RIGHT"), SensorMeasurement(true)),
             new TaskStepActuator(*red_button_led, Actuator::State::OFF),
-            // TASK 3 Screen Test
+        });
+
+        add_subtask("Screen Test", {
             new TaskStepActuator(*goal_4_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("STYLUS_ON_STAND"), SensorMeasurement(false)),
             new TaskStepActuator(*goal_4_led, Actuator::State::OFF),
             new TaskStepTraceShapeFromPool(*get_sensor_by_name("TOUCH_SCREEN"), shape_pool),
             new TaskStepTraceShapeFromPool(*get_sensor_by_name("TOUCH_SCREEN"), shape_pool),
             new TaskStepTraceShapeFromPool(*get_sensor_by_name("TOUCH_SCREEN"), shape_pool),
-            new TaskStepTouchGoalFromPool(*get_sensor_by_name("TOUCH_SCREEN"), touch_goal_pool), 
-            new TaskStepTouchGoalFromPool(*get_sensor_by_name("TOUCH_SCREEN"), touch_goal_pool), 
-            new TaskStepTouchGoalFromPool(*get_sensor_by_name("TOUCH_SCREEN"), touch_goal_pool), 
-            // Task 4 Ball Drop
+            new TaskStepTouchGoalFromPool(*get_sensor_by_name("TOUCH_SCREEN"), touch_goal_pool),
+            new TaskStepTouchGoalFromPool(*get_sensor_by_name("TOUCH_SCREEN"), touch_goal_pool),
+            new TaskStepTouchGoalFromPool(*get_sensor_by_name("TOUCH_SCREEN"), touch_goal_pool),
+        });
+
+        add_subtask("Ball Drop", {
             new TaskStepActuator(*goal_2_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("BALL_GOAL_2"), SensorMeasurement(true)),
             new TaskStepActuator(*goal_2_led, Actuator::State::OFF),
@@ -383,10 +400,12 @@ struct TaskBoardDriver_v1 :
             new TaskStepEqualDuringRandom(*get_sensor_by_name("BLUE_BUTTON_LEFT"), SensorMeasurement(true), 0.0, 1000L, 4000L),
             new TaskStepActuator(*ball_drop_solenoid, Actuator::State::OFF),
             new TaskStepActuator(*blue_button_led, Actuator::State::OFF),
-            // do something here to assess if the ball has reached goal 1, maybe wait a fixed amount of time and return success if goal 1 is not made 
+            // do something here to assess if the ball has reached goal 1, maybe wait a fixed amount of time and return success if goal 1 is not made
             new TaskStepActuator(*goal_1_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("BALL_GOAL_1"), SensorMeasurement(true)),
-            // TASK 5 Marble Maze
+        });
+
+        add_subtask("Marble Maze", {
             new TaskStepActuator(*goal_1_led, Actuator::State::OFF),
             new TaskStepActuator(*goal_2_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("BALL_GOAL_2"), SensorMeasurement(true)),
@@ -397,14 +416,16 @@ struct TaskBoardDriver_v1 :
             new TaskStepActuator(*goal_1_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("BALL_GOAL_1"), SensorMeasurement(true)),
             new TaskStepActuator(*goal_1_led, Actuator::State::OFF),
-            // TASK 6 Return Stylus to Stand to End Test
+        });
+
+        add_subtask("Return Stylus", {
             new TaskStepActuator(*goal_4_led, Actuator::State::LED_ON),
             new TaskStepEqual(*get_sensor_by_name("STYLUS_ON_STAND"), SensorMeasurement(true)),
             new TaskStepActuator(*goal_4_led, Actuator::State::OFF),
-            
-        };
+        });
 
         default_task_ = new SequentialTask(*main_steps, "Default Task");
+        default_task_->set_subtasks(subtasks);
     }
 
     /**

@@ -164,6 +164,36 @@ struct SequentialTask :
     }
 
     /// Virtual method implementation
+    /// @details Sums the completion times of the time-counted steps in the subtask, consistent with total_task_time()
+    int64_t subtask_time(
+            size_t subtask) const override
+    {
+        if (subtask >= subtasks().size())
+        {
+            return -1;
+        }
+
+        const Subtask& s = subtasks()[subtask];
+
+        if (s.last_step >= steps_.size() || s.first_step > s.last_step || !step_done(s.last_step))
+        {
+            return -1;
+        }
+
+        int64_t time = 0;
+
+        for (size_t i = s.first_step; i <= s.last_step; i++)
+        {
+            if (steps_[i]->is_time_counted())
+            {
+                time += step_done_time(i);
+            }
+        }
+
+        return time;
+    }
+
+    /// Virtual method implementation
     void restart() override
     {
         current_step_ = 0;

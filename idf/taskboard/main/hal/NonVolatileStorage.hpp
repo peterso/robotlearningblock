@@ -8,7 +8,9 @@
 
 #include <esp_spiffs.h>
 #include <esp_log.h>
+#include <nvs_flash.h>
 
+#include <algorithm>
 #include <cstring>
 
 /**
@@ -72,6 +74,23 @@ struct NonVolatileStorage
         }
 
         initialize_csv_file();
+
+        // Load the per-board trial attempt counter (NVS must already be initialized by app_main)
+        if (ESP_OK == nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs_handle_))
+        {
+            nvs_ok_ = true;
+
+            if (ESP_OK != nvs_get_u32(nvs_handle_, NVS_TRIAL_COUNT_KEY, &trial_attempt_count_))
+            {
+                trial_attempt_count_ = 0;
+            }
+
+            ESP_LOGI(TAG, "Trial attempt counter: %lu", (unsigned long)trial_attempt_count_);
+        }
+        else
+        {
+            ESP_LOGE(TAG, "Failed to open NVS, trial attempt counter will not persist across reboots");
+        }
     }
 
     /**
@@ -79,6 +98,11 @@ struct NonVolatileStorage
      */
     ~NonVolatileStorage()
     {
+        if (nvs_ok_)
+        {
+            nvs_close(nvs_handle_);
+        }
+
         esp_vfs_spiffs_unregister(NULL);
         ESP_LOGI(TAG, "SPIFFS unmounted");
     }
@@ -103,7 +127,8 @@ struct NonVolatileStorage
             return;
         }
 
-        // Write CSV line: timestamp, protocol name, protocol time, protocol score, is_human, protocol id
+        // Write CSV line: protocol name, protocol time, protocol score, is_human, protocol id,
+        // [step times], [subtask times], [subtask names]
         fprintf(file, "%s,%lld,%f,%d,%s,",
                 task.name().c_str(),
                 task.total_task_time(),
@@ -126,6 +151,28 @@ struct NonVolatileStorage
             }
         }
 
+        fprintf(file, "]");
+
+        // Write a vector with the execution time of each subtask (empty if the task defines no subtasks)
+        const auto& subtasks = task.subtasks();
+
+        fprintf(file, ",[");
+
+        for (size_t i = 0; i < subtasks.size(); i++)
+        {
+            fprintf(file, "%s%lld", i > 0 ? "," : "", task.subtask_time(i));
+        }
+
+        // Write the matching subtask names so the dashboard can label the times
+        fprintf(file, "],[");
+
+        for (size_t i = 0; i < subtasks.size(); i++)
+        {
+            std::string name = subtasks[i].name;
+            std::replace(name.begin(), name.end(), '"', '\'');
+            fprintf(file, "%s\"%s\"", i > 0 ? "," : "", name.c_str());
+        }
+
         fprintf(file, "]\n");
 
         // Ensure data is written to file
@@ -135,6 +182,39 @@ struct NonVolatileStorage
                 task.name().c_str(), task.total_task_time(), task.final_score(), is_human ? 1 : 0);
 
         fclose(file);
+    }
+
+    /**
+     * @brief Increments and persists the per-board trial attempt counter
+     *
+     * @details The counter is monotonic: it survives reboots and is not reset when the leaderboard is cleared.
+     *
+     * @return The new attempt number (first attempt is 1)
+     */
+    uint32_t next_trial_attempt()
+    {
+        trial_attempt_count_++;
+
+        if (nvs_ok_)
+        {
+            if (ESP_OK != nvs_set_u32(nvs_handle_, NVS_TRIAL_COUNT_KEY, trial_attempt_count_) ||
+                    ESP_OK != nvs_commit(nvs_handle_))
+            {
+                ESP_LOGE(TAG, "Failed to persist trial attempt counter");
+            }
+        }
+
+        return trial_attempt_count_;
+    }
+
+    /**
+     * @brief Gets the current value of the per-board trial attempt counter
+     *
+     * @return Number of trial attempts started on this board
+     */
+    uint32_t trial_attempt_count() const
+    {
+        return trial_attempt_count_;
     }
 
     /**
@@ -252,8 +332,14 @@ private:
             FILE* file)
     {
         fprintf(file, "# DEVICE_ID=%s\n", device_id_.c_str());
-        fprintf(file, "task_name,timestamp,is_human,task_uuid,step_times\n");
+        fprintf(file, "task_name,total_time_us,score,is_human,task_uuid,step_times_us,subtask_times_us,subtask_names\n");
     }
 
+    static constexpr const char* NVS_NAMESPACE = "taskboard";          ///< NVS namespace
+    static constexpr const char* NVS_TRIAL_COUNT_KEY = "trial_count";  ///< NVS key for the trial attempt counter
+
     const std::string& device_id_;    ///< Reference to device's unique identifier
+    nvs_handle_t nvs_handle_ = 0;     ///< NVS handle for persistent counters
+    bool nvs_ok_ = false;             ///< True if NVS was opened successfully
+    uint32_t trial_attempt_count_ = 0;    ///< Per-board trial attempt counter
 };
