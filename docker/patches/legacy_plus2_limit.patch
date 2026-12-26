@@ -1,0 +1,11 @@
+--- a/arduino/iot-task-board-m5stickcplus2/iot-task-board-m5stickcplus2.ino
++++ b/arduino/iot-task-board-m5stickcplus2/iot-task-board-m5stickcplus2.ino
+@@ -880,7 +880,7 @@
+   }
+ 
+   // Time Limit Check
+-  timeLeft = round(TIMELIMIT - usecCount / 1000000);
++  timeLeft = round(TIMELIMIT - trialTime / 1000);
+   if (trialRunning == 1 && timeLeft <= 0) {
+     delay(1);
+     countStart = 0;

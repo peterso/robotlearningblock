@@ -1,0 +1,22 @@
+--- a/idf/taskboard/main/hal/HardwareLowLevelController.hpp
++++ b/idf/taskboard/main/hal/HardwareLowLevelController.hpp
+@@ -17,7 +17,7 @@
+ struct HardwareLowLevelController
+ {
+ 
+-#if CONFIG_M5STACK_CORE2
++#if CONFIG_M5STACK_CORE2_TBV2025
+     PaHubToPbHubController& pb_hub_controller_1;    ///< Reference to PbHub I/O expansion controller
+     PaHubToPbHubController& pb_hub_controller_2;    ///< Reference to PbHub I/O expansion controller
+ #else
+--- a/idf/taskboard/main/hal/ScreenController.hpp
++++ b/idf/taskboard/main/hal/ScreenController.hpp
+@@ -10,7 +10,7 @@
+ 
+ #include <M5Unified.h>
+ 
+-#if CONFIG_M5STACK_CORE2
++#if CONFIG_M5STACK_CORE2_TBV2025
+     #define SCREEN_ROTATION 1
+ #else
+     #define SCREEN_ROTATION 3

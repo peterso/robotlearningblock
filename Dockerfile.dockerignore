@@ -1,0 +1,6 @@
+**
+!arduino/iot-task-board-m5stickcplus/
+!arduino/iot-task-board-m5stickcplus2/
+!idf/taskboard/
+!docker/
+idf/taskboard/build/

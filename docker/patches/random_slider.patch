@@ -1,0 +1,16 @@
+--- a/idf/taskboard/main/task/TaskStepEqualToRandom.hpp
++++ b/idf/taskboard/main/task/TaskStepEqualToRandom.hpp
+@@ -38,8 +38,11 @@
+     /// Virtual method implementation
+     void initialize_step() const override
+     {
+-        // Generate initial random value between 0 and 1
+-        random_expected_value_ = SensorMeasurement((float) esp_random() / (float) UINT32_MAX);
++        // Generate initial random value between 0 and 1, and draw again while the sensor is already there
++        for (int i = 0; i < 100 && (i == 0 || success()); ++i)
++        {
++            random_expected_value_ = SensorMeasurement((float) esp_random() / (float) UINT32_MAX);
++        }
+     }
+ 
+     /// Virtual method implementation

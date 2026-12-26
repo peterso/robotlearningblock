@@ -1,0 +1,22 @@
+--- a/arduino/iot-task-board-m5stickcplus/iot-task-board-m5stickcplus.ino
++++ b/arduino/iot-task-board-m5stickcplus/iot-task-board-m5stickcplus.ino
+@@ -1026,7 +1026,7 @@
+     Serial.println("Trial Reset Button pressed");
+     forceStop = 0;
+     usecCount = 0;
+-    buttonPushLatch = 0; faderLatch = 0; faderLatch2 = 0; angleLatch = 0; cableWrapProbeStowLatch = 0; probeGoalLatch = 0;
++    buttonPushLatch = 0; faderLatch = 0; faderLatch2 = 0; angleLatch = 0; angleDoorLatch = 0; cableWrapLatch = 0; cableWrapProbeStowLatch = 0; probeGoalLatch = 0;
+     TS_button = 0; TS_fader_mid = 0; TS_fader = 0; TS_angle = 0; TS_angle_door = 0; TS_cableWrap = 0; TS_cableWrapProbeStow = 0; TS_probeGoal = 0;
+     trialTime = 0;
+     display[0] = 0; display[1] = 0; display[2] = 0;
+--- a/arduino/iot-task-board-m5stickcplus2/iot-task-board-m5stickcplus2.ino
++++ b/arduino/iot-task-board-m5stickcplus2/iot-task-board-m5stickcplus2.ino
+@@ -922,7 +922,7 @@
+     Serial.println("Trial Reset Button pressed");
+     forceStop = 0;
+     usecCount = 0;
+-    buttonPushLatch = 0; faderLatch = 0; faderLatch2 = 0; angleLatch = 0; cableWrapProbeStowLatch = 0; probeGoalLatch = 0; trialCompletedLatch = 0;
++    buttonPushLatch = 0; faderLatch = 0; faderLatch2 = 0; angleLatch = 0; angleDoorLatch = 0; cableWrapLatch = 0; cableWrapProbeStowLatch = 0; probeGoalLatch = 0; trialCompletedLatch = 0;
+     TS_button = 0; TS_fader_mid = 0; TS_fader = 0; TS_angle = 0; TS_angle_door = 0; TS_cableWrap = 0; TS_cableWrapProbeStow = 0; TS_probeGoal = 0; TS_finalTrialTime = 0;
+     trialTime = 0;
+     display[0] = 0; display[1] = 0; display[2] = 0;
